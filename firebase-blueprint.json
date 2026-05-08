@@ -1,0 +1,71 @@
+{
+  "entities": {
+    "Reseller": {
+      "title": "Reseller",
+      "description": "A reseller partner profile",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Full legal name or company name" },
+        "email": { "type": "string", "format": "email", "description": "Primary contact email" },
+        "phone": { "type": "string", "description": "Contact phone number" },
+        "tier": { "type": "string", "enum": ["Silver", "Gold", "Platinum"], "description": "Partnership level" },
+        "status": { "type": "string", "enum": ["Active", "Inactive", "Pending"], "description": "Current status" },
+        "region": { "type": "string", "description": "Geographical region" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "tier", "status"]
+    },
+    "InventoryItem": {
+      "title": "Inventory Item",
+      "description": "A product item in a reseller's inventory",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "name": { "type": "string" },
+        "sku": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "costPrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "lastRestockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "name", "quantity"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "An order placed by a reseller",
+      "type": "object",
+      "properties": {
+        "resellerId": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "productId": { "type": "string" },
+              "quantity": { "type": "integer" },
+              "price": { "type": "number" }
+            }
+          }
+        },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Paid", "Shipped", "Delivered", "Cancelled"] },
+        "orderDate": { "type": "string", "format": "date-time" }
+      },
+      "required": ["resellerId", "items", "totalAmount", "status"]
+    }
+  },
+  "firestore": {
+    "resellers": {
+      "schema": "Reseller",
+      "description": "Top-level collection for reseller profiles"
+    },
+    "resellers/{resellerId}/inventory": {
+      "schema": "InventoryItem",
+      "description": "Reseller's personal inventory"
+    },
+    "resellers/{resellerId}/orders": {
+      "schema": "Order",
+      "description": "Orders associated with a specific reseller"
+    }
+  }
+}

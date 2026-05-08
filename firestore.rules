@@ -1,0 +1,108 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      // Bootstrapped admin check
+      return isSignedIn() && (
+        request.auth.token.email == 'lithu0534@gmail.com' && request.auth.token.email_verified == true
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validations ---
+
+    function isValidReseller(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 200
+          && data.email is string && data.email.size() <= 200
+          && data.tier in ['Silver', 'Gold', 'Platinum']
+          && data.status in ['Active', 'Inactive', 'Pending']
+          && (data.get('phone', '') is string)
+          && (data.get('region', '') is string);
+    }
+
+    function isValidInventoryItem(data) {
+      return data.productId is string && data.productId.size() <= 128
+          && data.name is string && data.name.size() <= 200
+          && data.quantity is int && data.quantity >= 0
+          && (data.get('costPrice', 0) is number)
+          && (data.get('sellingPrice', 0) is number);
+    }
+
+    function isValidOrder(data) {
+      return data.resellerId is string && data.resellerId.size() <= 128
+          && data.items is list
+          && data.items.size() > 0
+          && data.totalAmount is number && data.totalAmount >= 0
+          && data.status in ['Pending', 'Paid', 'Shipped', 'Delivered', 'Cancelled'];
+    }
+
+    // --- Collections ---
+
+    match /resellers/{resellerId} {
+      allow get: if isOwner(resellerId) || isAdmin();
+      allow list: if isAdmin(); // Only admins can browse all resellers
+
+      allow create: if isOwner(resellerId) && isEmailVerified() && isValidReseller(incoming())
+                    && incoming().status == 'Pending' // New signups start as pending
+                    && incoming().createdAt == request.time;
+
+      allow update: if (isOwner(resellerId) || isAdmin()) && (
+        isAdmin() || (
+          // Action: Profile Update (Reseller can't change tier or status)
+          isValidReseller(incoming())
+          && (incoming().get('tier', '') == existing().get('tier', ''))
+          && (incoming().get('status', '') == existing().get('status', ''))
+          && (incoming().get('createdAt', '') == existing().get('createdAt', ''))
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'region', 'email'])
+        )
+        || (
+          // Action: Admin Modification
+          isAdmin() && isValidReseller(incoming())
+        )
+      );
+
+      allow delete: if isAdmin();
+
+      // Sub-collections
+      match /inventory/{itemId} {
+        allow read: if isOwner(resellerId) || isAdmin();
+        allow write: if isOwner(resellerId) || isAdmin();
+      }
+
+      match /orders/{orderId} {
+        allow read: if isOwner(resellerId) || isAdmin();
+        allow create: if isOwner(resellerId) && isValidOrder(incoming()) && incoming().status == 'Pending';
+        allow update: if isAdmin() || (isOwner(resellerId) && incoming().status == existing().status);
+      }
+    }
+  }
+}
